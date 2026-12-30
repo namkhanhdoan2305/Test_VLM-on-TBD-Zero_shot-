@@ -1,0 +1,35 @@
+{
+  "2b": {
+    "hf_id": "Qwen/Qwen3-VL-2B-Instruct",
+    "dtype": "float16",
+    "attn_implementation": "sdpa",
+    "load_in_4bit": false,
+    "device_map": "auto",
+    "max_new_tokens_tier1": 320,
+    "max_new_tokens_tier2": 512,
+    "image_patch_size": 16
+  },
+  "4b": {
+    "hf_id": "Qwen/Qwen3-VL-4B-Instruct",
+    "dtype": "float16",
+    "attn_implementation": "sdpa",
+    "load_in_4bit": false,
+    "device_map": "auto",
+    "max_new_tokens_tier1": 320,
+    "max_new_tokens_tier2": 512,
+    "image_patch_size": 16
+  },
+  "8b": {
+    "hf_id": "Qwen/Qwen3-VL-8B-Instruct",
+    "dtype": "float16",
+    "attn_implementation": "sdpa",
+    "load_in_4bit": true,
+    "bnb_4bit_compute_dtype": "float16",
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": true,
+    "device_map": "auto",
+    "max_new_tokens_tier1": 320,
+    "max_new_tokens_tier2": 512,
+    "image_patch_size": 16
+  }
+}

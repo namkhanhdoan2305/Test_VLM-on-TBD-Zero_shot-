@@ -1,0 +1,7 @@
+__pycache__/
+.superpowers/
+data/*.jsonl
+outputs/
+*.pyc
+.DS_Store
+tmp/
