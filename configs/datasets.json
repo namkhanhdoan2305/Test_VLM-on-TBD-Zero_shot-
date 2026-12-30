@@ -1,6 +1,6 @@
 {
   "repo_video": "NamKhanhDoan/TBD",
-  "repo_meta": "NamKhanhDoan/TBD_new",
+  "repo_meta": "NamKhanhDoan/TBD_v2",
   "video_path_template": "videos/{video_id}_kinect.mp4",
   "source_fps": 24.0,
   "frame_width": 1280,
@@ -104,9 +104,9 @@
     "test_boelter_9"
   ],
   "meta_files": [
-    "vatic_reformat_annotation.zip",
-    "mind_classifier_training_data.zip",
-    "record_attention_matrix.tar.xz"
+    "Released/data/vatic_reformat_annotation.zip",
+    "Released/mind_classifier/mind_classifier_training_data.zip",
+    "Released/data/record_attention_matrix.tar.xz"
   ],
   "tmp_video_dir": "/kaggle/tmp/tbd_videos"
 }

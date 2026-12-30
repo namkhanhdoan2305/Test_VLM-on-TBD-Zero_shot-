@@ -19,7 +19,7 @@ class TestConfig(unittest.TestCase):
     def test_load_dataset_config_and_split_integrity(self):
         cfg = load_dataset_config("configs/datasets.json")
         self.assertEqual(cfg["repo_video"], "NamKhanhDoan/TBD")
-        self.assertEqual(cfg["repo_meta"], "NamKhanhDoan/TBD_new")
+        self.assertEqual(cfg["repo_meta"], "NamKhanhDoan/TBD_v2")
         self.assertEqual(cfg["video_path_template"], "videos/{video_id}_kinect.mp4")
         self.assertEqual(cfg["source_fps"], 24.0)
         self.assertEqual(cfg["frame_width"], 1280)
@@ -29,9 +29,9 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(
             cfg["meta_files"],
             [
-                "vatic_reformat_annotation.zip",
-                "mind_classifier_training_data.zip",
-                "record_attention_matrix.tar.xz",
+                "Released/data/vatic_reformat_annotation.zip",
+                "Released/mind_classifier/mind_classifier_training_data.zip",
+                "Released/data/record_attention_matrix.tar.xz",
             ],
         )
         self.assertEqual(cfg["dev_clips"], ["test1", "test6", "test7"])
@@ -362,7 +362,7 @@ class TestHfIo(unittest.TestCase):
                 return str(target)
 
             result = download_meta_files(
-                repo_meta="NamKhanhDoan/TBD_new",
+                repo_meta="NamKhanhDoan/TBD_v2",
                 filenames=["meta.zip"],
                 dest_dir=dest_dir,
                 downloader=symlink_meta_downloader,
@@ -382,9 +382,9 @@ class TestHfIo(unittest.TestCase):
                 target.write_bytes(f"data:{filename}".encode("utf-8"))
                 return str(target)
 
-            files = ["a.zip", "b.tar.xz"]
+            files = ["Released/data/a.zip", "Released/data/b.tar.xz"]
             result = download_meta_files(
-                repo_meta="NamKhanhDoan/TBD_new",
+                repo_meta="NamKhanhDoan/TBD_v2",
                 filenames=files,
                 dest_dir=dest_dir,
                 token="tok",
@@ -399,6 +399,8 @@ class TestHfIo(unittest.TestCase):
             return [
                 "README.md",
                 "videos/test1_kinect.mp4",
+                "videos/test1_battery.mp4",
+                "videos/test1_tracker.mp4",
                 "videos/test_94342_11_kinect.mp4",
                 "videos/custom.mp4",
                 "other/not_a_video.txt",

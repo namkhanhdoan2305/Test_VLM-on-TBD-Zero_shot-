@@ -165,7 +165,10 @@ def list_video_ids(
     repo_files = list_fn(repo_id=repo_video, token=token)
     video_ids: set[str] = set()
     for file_path in repo_files:
-        if file_path.endswith(".mp4"):
-            stem = Path(file_path).stem.removesuffix("_kinect")
-            video_ids.add(stem)
+        if not file_path.endswith(".mp4"):
+            continue
+        stem = Path(file_path).stem
+        if stem.endswith("_battery") or stem.endswith("_tracker"):
+            continue
+        video_ids.add(stem.removesuffix("_kinect"))
     return video_ids

@@ -1,14 +1,14 @@
 # TBD VLM Benchmark (Qwen3-VL 2B / 4B / 8B)
 
-Benchmark đánh giá Theory of Mind (Perception Tier 1 + Belief States & Five Minds Tier 2) trên tập dữ liệu TBD (`NamKhanhDoan/TBD` & `NamKhanhDoan/TBD_new`), tối ưu chạy trên Kaggle T4 GPU (16 GB VRAM, `float16`, `sdpa`, 4-bit NF4 cho 8B) và hỗ trợ resume từng video/tier.
+Benchmark đánh giá Theory of Mind (Perception Tier 1 + Belief States & Five Minds Tier 2) trên tập dữ liệu TBD (`NamKhanhDoan/TBD` & `NamKhanhDoan/TBD_v2`), tối ưu chạy trên Kaggle T4 GPU (16 GB VRAM, `float16`, `sdpa`, 4-bit NF4 cho 8B) và hỗ trợ resume từng video/tier.
 
-Theory of Mind evaluation benchmark (Tier-1 Perception + Tier-2 Belief States & Five Minds) on TBD (`NamKhanhDoan/TBD` & `NamKhanhDoan/TBD_new`), designed for Kaggle T4 GPUs (`float16`, `sdpa`, NF4 4-bit for 8B) with per-video temp leasing and tier-level JSONL resume.
+Theory of Mind evaluation benchmark (Tier-1 Perception + Tier-2 Belief States & Five Minds) on TBD (`NamKhanhDoan/TBD` & `NamKhanhDoan/TBD_v2`), designed for Kaggle T4 GPUs (`float16`, `sdpa`, NF4 4-bit for 8B) with per-video temp leasing and tier-level JSONL resume.
 
 ---
 
 ## 1. Tạo `data/items.jsonl` (Offline Item Construction)
 
-Tải metadata từ `NamKhanhDoan/TBD_new` (hoặc dùng thư mục VATIC đã giải nén) và build danh sách câu hỏi chuẩn:
+Tải metadata từ `NamKhanhDoan/TBD_v2` (hoặc dùng thư mục VATIC đã giải nén) và build danh sách câu hỏi chuẩn:
 
 ```bash
 python -m src.data.build_items \
@@ -18,7 +18,7 @@ python -m src.data.build_items \
   --check_repo_videos
 ```
 
-Tuỳ chọn kèm `mind_extract_dir` nếu đã giải nén `mind_classifier_training_data.zip`.
+Chỉ cần giải nén `Released/data/vatic_reformat_annotation.zip` (4.17 MB trên `NamKhanhDoan/TBD_v2`) là đủ sinh đầy đủ `gt_P1..P4`, `gt_B1..B4` và `gt_five_minds` cho cả 88 video (tuỳ chọn kèm `--mind_extract_dir` nếu có thư mục `<video_id>/<obj>.p` dạng dict).
 
 ---
 
