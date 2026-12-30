@@ -29,8 +29,8 @@ Mở 3 Kaggle Notebook (Accelerator: **GPU T4 x2** hoặc **T4**, Internet: **ON
 ### Setup chung (trên cả 3 notebook / all 3 notebooks)
 
 ```bash
-git clone https://github.com/<ORG_OR_USER>/tbd-vlm-benchmark.git
-cd tbd-vlm-benchmark
+git clone https://github.com/namkhanhdoan2305/Test_VLM-on-TBD-Zero_shot-.git
+cd Test_VLM-on-TBD-Zero_shot-
 pip install -q -r requirements.txt
 ```
 
