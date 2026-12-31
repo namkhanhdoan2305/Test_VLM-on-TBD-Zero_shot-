@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 from typing import Any
 
@@ -104,11 +105,167 @@ def _resolve_person_boxes(
     return (None, None)
 
 
+def _snap_dim(value: float, multiple_of: int, max_val: int) -> int:
+    if multiple_of <= 1:
+        return max(1, min(int(max_val), round(value)))
+    mult = int(multiple_of)
+    max_mult = max(mult, (int(max_val) // mult) * mult)
+    snapped = round(value / mult) * mult
+    return max(mult, min(max_mult, snapped))
+
+
+def crop_object_from_frame(
+    frame_rgb: Any,
+    bbox: list[int] | tuple[int, int, int, int],
+    frame_size: tuple[int, int] | list[int] = (1280, 720),
+    pad_ratio: float = 0.15,
+    min_size: int = 128,
+    max_size: int = 256,
+    multiple_of: int = 32,
+) -> Any:
+    from PIL import Image
+
+    if isinstance(frame_rgb, Image.Image):
+        img = frame_rgb
+    else:
+        img = Image.fromarray(frame_rgb)
+
+    src_w, src_h = img.size
+    if src_w <= 0 or src_h <= 0:
+        raise ValueError(f"Invalid frame dimensions: {(src_w, src_h)}")
+
+    ref_w = float(frame_size[0])
+    ref_h = float(frame_size[1])
+    scale_x = src_w / ref_w if ref_w > 0 else 1.0
+    scale_y = src_h / ref_h if ref_h > 0 else 1.0
+
+    bx1 = min(float(bbox[0]), float(bbox[2])) * scale_x
+    by1 = min(float(bbox[1]), float(bbox[3])) * scale_y
+    bx2 = max(float(bbox[0]), float(bbox[2])) * scale_x
+    by2 = max(float(bbox[1]), float(bbox[3])) * scale_y
+
+    box_w = max(1.0, bx2 - bx1)
+    box_h = max(1.0, by2 - by1)
+    pad_x = max(4.0, box_w * pad_ratio)
+    pad_y = max(4.0, box_h * pad_ratio)
+
+    x1 = max(0, min(src_w - 1, math.floor(bx1 - pad_x)))
+    y1 = max(0, min(src_h - 1, math.floor(by1 - pad_y)))
+    x2 = max(x1 + 1, min(src_w, math.ceil(bx2 + pad_x)))
+    y2 = max(y1 + 1, min(src_h, math.ceil(by2 + pad_y)))
+
+    cropped = img.crop((x1, y1, x2, y2))
+    crop_w, crop_h = cropped.size
+    longest = max(crop_w, crop_h)
+
+    if longest < min_size:
+        scale = min_size / float(longest)
+    elif longest > max_size:
+        scale = max_size / float(longest)
+    else:
+        scale = 1.0
+
+    new_w = _snap_dim(crop_w * scale, multiple_of, max_size)
+    new_h = _snap_dim(crop_h * scale, multiple_of, max_size)
+
+    if (new_w, new_h) != (crop_w, crop_h):
+        resample = (
+            Image.Resampling.BILINEAR
+            if hasattr(Image, "Resampling")
+            else 2
+        )
+        cropped = cropped.resize((new_w, new_h), resample=resample)
+
+    return cropped
+
+
+def extract_target_object_crop(
+    video_path: str | Path,
+    item: dict,
+    pad_ratio: float = 0.15,
+    min_size: int = 128,
+    max_size: int = 256,
+    multiple_of: int = 32,
+) -> Any:
+    target_ref = item.get("target_ref")
+    if (
+        isinstance(target_ref, dict)
+        and isinstance(target_ref.get("bbox"), (list, tuple))
+        and len(target_ref["bbox"]) == 4
+    ):
+        ref_frame = int(target_ref.get("frame", item.get("t_ask", 0)))
+        bbox = target_ref["bbox"]
+    else:
+        ref_frame = int(item.get("t_ask", 0))
+        boxes_at_ask = item.get("boxes_at_ask")
+        bbox = boxes_at_ask.get("obj") if isinstance(boxes_at_ask, dict) else None
+
+    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+        return None
+
+    ref_frame = max(0, ref_frame)
+    path = Path(video_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Video file not found: {path}")
+
+    import cv2
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Failed to open video: {path}")
+
+    bgr = None
+    try:
+        seek_ok = False
+        if hasattr(cap, "set") and hasattr(cv2, "CAP_PROP_POS_FRAMES"):
+            if cap.set(cv2.CAP_PROP_POS_FRAMES, ref_frame):
+                ok, frame = cap.read()
+                if ok and frame is not None:
+                    bgr = frame
+                    seek_ok = True
+        if not seek_ok:
+            cap.release()
+            cap = cv2.VideoCapture(str(path))
+            if not cap.isOpened():
+                raise RuntimeError(f"Failed to open video: {path}")
+            last_frame = None
+            idx = 0
+            while idx <= ref_frame:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                last_frame = frame
+                if idx == ref_frame:
+                    bgr = frame
+                    break
+                idx += 1
+            if bgr is None:
+                bgr = last_frame
+    finally:
+        cap.release()
+
+    if bgr is None:
+        return None
+
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    frame_size = item.get("frame_size") or (1280, 720)
+    return crop_object_from_frame(
+        rgb,
+        bbox=bbox,
+        frame_size=frame_size,
+        pad_ratio=pad_ratio,
+        min_size=min_size,
+        max_size=max_size,
+        multiple_of=multiple_of,
+    )
+
+
 def draw_overlay_on_frame(
     frame_rgb: Any,
     item: dict,
     frame_idx: int | None = None,
     width: int = 854,
+    align_height_to: int | None = None,
 ) -> Any:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -120,6 +277,9 @@ def draw_overlay_on_frame(
     src_w, src_h = img.size
     target_w = int(width)
     target_h = max(1, round(src_h * target_w / src_w)) if src_w > 0 else 480
+    if align_height_to is not None and align_height_to > 1:
+        align = int(align_height_to)
+        target_h = max(align, round(target_h / align) * align)
     if (src_w, src_h) != (target_w, target_h):
         resample = (
             Image.Resampling.BILINEAR
@@ -162,6 +322,7 @@ def extract_and_draw_frames(
     item: dict,
     frame_indices: list[int],
     width: int = 854,
+    align_height_to: int | None = None,
 ) -> list:
     import cv2
 
@@ -188,7 +349,11 @@ def extract_and_draw_frames(
             if idx in wanted:
                 rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                 frames_by_idx[idx] = draw_overlay_on_frame(
-                    rgb, item, frame_idx=idx, width=width
+                    rgb,
+                    item,
+                    frame_idx=idx,
+                    width=width,
+                    align_height_to=align_height_to,
                 )
             idx += 1
     finally:

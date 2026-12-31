@@ -381,6 +381,197 @@ class TestPromptsAndParser(unittest.TestCase):
         )
         self.assertNotIn("None", prompt_none_fields)
 
+    def test_tier1_prompt_target_crop_and_oneshot_schema(self):
+        item = make_sample_item()
+        prompt_no_crop = build_tier1_prompt(item, has_target_crop=False)
+        prompt_with_crop = build_tier1_prompt(item, has_target_crop=True)
+        self.assertNotIn("SENTINEL_GT_", prompt_no_crop)
+        self.assertNotIn("SENTINEL_GT_", prompt_with_crop)
+        self.assertNotIn("close-up reference crop", prompt_no_crop.lower())
+        self.assertIn("close-up reference crop", prompt_with_crop.lower())
+        self.assertIn("FIRST image", prompt_with_crop)
+        self.assertIn("O1", prompt_with_crop)
+        self.assertIn("flat", prompt_no_crop.lower())
+
+        json_start = prompt_no_crop.index('{\n  "P1_cur"')
+        schema_example = json.loads(prompt_no_crop[json_start:])
+        self.assertEqual(set(schema_example.keys()), set(TIER1_KEYS))
+        for key in TIER1_KEYS:
+            self.assertIsInstance(schema_example[key], dict)
+            self.assertIn("reason", schema_example[key])
+            self.assertIn("answer", schema_example[key])
+            self.assertNotIn("SENTINEL_GT_", str(schema_example[key]))
+
+    def test_tier2_prompt_target_crop_oneshot_schema_and_empty_reason(self):
+        item = make_sample_item()
+        t1_parsed = {
+            "P1_cur": {"reason": "", "answer": "B"},
+            "P2_old": {"reason": "Started in zone A.", "answer": "A"},
+            "P3_mover": {"reason": "   ", "answer": "BLUE"},
+            "P4_saw": {"reason": "Red looked away.", "answer": "NO"},
+        }
+        prompt_no_crop = build_tier2_prompt(
+            item,
+            mode="chained",
+            tier1_parsed=t1_parsed,
+            has_target_crop=False,
+        )
+        prompt_with_crop = build_tier2_prompt(
+            item,
+            mode="chained",
+            tier1_parsed=t1_parsed,
+            has_target_crop=True,
+        )
+        self.assertNotIn("SENTINEL_GT_", prompt_no_crop)
+        self.assertNotIn("SENTINEL_GT_", prompt_with_crop)
+        self.assertNotIn("close-up reference crop", prompt_no_crop.lower())
+        self.assertIn("close-up reference crop", prompt_with_crop.lower())
+        self.assertIn("FIRST image", prompt_with_crop)
+        self.assertIn("flat", prompt_no_crop.lower())
+
+        self.assertIn("- P1_cur: answer=B\n", prompt_no_crop)
+        self.assertNotIn("- P1_cur: answer=B | reason=", prompt_no_crop)
+        self.assertIn("- P3_mover: answer=BLUE\n", prompt_no_crop)
+        self.assertNotIn("- P3_mover: answer=BLUE | reason=", prompt_no_crop)
+        self.assertIn("- P2_old: answer=A | reason=Started in zone A.\n", prompt_no_crop)
+        self.assertIn("- P4_saw: answer=NO | reason=Red looked away.\n", prompt_no_crop)
+
+        json_start = prompt_no_crop.index('{\n  "B1_P_zone"')
+        schema_example = json.loads(prompt_no_crop[json_start:])
+        self.assertEqual(set(schema_example.keys()), set(TIER2_ALL_KEYS))
+        for key in TIER2_ALL_KEYS:
+            self.assertIsInstance(schema_example[key], dict)
+            self.assertIn("reason", schema_example[key])
+            self.assertIn("answer", schema_example[key])
+            self.assertNotIn("SENTINEL_GT_", str(schema_example[key]))
+
+    def test_parser_answers_ok_for_flat_nested_missing_and_invalid(self):
+        item = make_sample_item()
+        t1_valid, t2_valid = valid_answers_for_item(item)
+
+        clean_nested_t1 = {
+            "P1_cur": {"reason": "Target is in zone B.", "answer": "B"},
+            "P2_old": {"reason": "Target began in zone A.", "answer": "A"},
+            "P3_mover": {"reason": "Blue carried it.", "answer": "BLUE"},
+            "P4_saw": {"reason": "Red was absent.", "answer": "NO"},
+        }
+        res_clean = parse_structured_response(json.dumps(clean_nested_t1), TIER1_KEYS, t1_valid)
+        self.assertTrue(res_clean["parse_ok"], res_clean["errors"])
+        self.assertTrue(res_clean["answers_ok"])
+
+        flat_t1 = {
+            "P1_cur": "B",
+            "P2_old": "A",
+            "P3_mover": "BLUE",
+            "P4_saw": "NO",
+        }
+        res_flat_t1 = parse_structured_response(json.dumps(flat_t1), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_flat_t1["parse_ok"])
+        self.assertTrue(res_flat_t1["answers_ok"])
+        self.assertEqual(res_flat_t1["parsed"]["P1_cur"]["answer"], "B")
+        self.assertEqual(res_flat_t1["parsed"]["P1_cur"]["reason"], "")
+
+        flat_t1_null = {
+            "P1_cur": None,
+            "P2_old": "A",
+            "P3_mover": "BLUE",
+            "P4_saw": "NO",
+        }
+        res_flat_null = parse_structured_response(json.dumps(flat_t1_null), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_flat_null["parse_ok"])
+        self.assertFalse(res_flat_null["answers_ok"])
+        self.assertEqual(res_flat_null["parsed"]["P1_cur"]["answer"], "")
+
+        flat_t1_invalid = {
+            "P1_cur": "Z",
+            "P2_old": "A",
+            "P3_mover": "BLUE",
+            "P4_saw": "NO",
+        }
+        res_flat_invalid = parse_structured_response(json.dumps(flat_t1_invalid), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_flat_invalid["parse_ok"])
+        self.assertFalse(res_flat_invalid["answers_ok"])
+
+        truncated_flat_t1_null = (
+            "{\n"
+            '  "P1_cur": null,\n'
+            '  "P2_old": "A",\n'
+            '  "P3_mover": "BLUE",\n'
+            '  "P4_saw": "NO"\n'
+        )
+        res_trunc_t1_null = parse_structured_response(truncated_flat_t1_null, TIER1_KEYS, t1_valid)
+        self.assertFalse(res_trunc_t1_null["parse_ok"])
+        self.assertFalse(res_trunc_t1_null["answers_ok"])
+        self.assertEqual(res_trunc_t1_null["parsed"]["P1_cur"]["answer"], "")
+
+        truncated_flat_m_null = '{\n  "m1": null,\n  "m2": "update"\n'
+        res_trunc_m_null = parse_structured_response(truncated_flat_m_null, ["m1", "m2"], t2_valid)
+        self.assertFalse(res_trunc_m_null["parse_ok"])
+        self.assertTrue(res_trunc_m_null["answers_ok"])
+        self.assertEqual(res_trunc_m_null["parsed"]["m1"]["answer"], "null")
+
+        flat_t2 = {
+            "B1_P_zone": "A",
+            "B2_Q_zone": "B",
+            "B3_reality_match": "NO",
+            "B4_search_zone": "A",
+            "m1": None,
+            "m2": "update",
+            "m12": "null",
+            "m21": "occur",
+            "mc": "disappear",
+        }
+        res_flat_t2 = parse_structured_response(json.dumps(flat_t2), TIER2_ALL_KEYS, t2_valid)
+        self.assertFalse(res_flat_t2["parse_ok"])
+        self.assertTrue(res_flat_t2["answers_ok"])
+        self.assertEqual(res_flat_t2["parsed"]["m1"]["answer"], "null")
+
+        nested_disallowed_null = {
+            "P1_cur": {"reason": "Unclear.", "answer": None},
+            "P2_old": {"reason": "In zone A.", "answer": "A"},
+            "P3_mover": {"reason": "Blue moved it.", "answer": "BLUE"},
+            "P4_saw": {"reason": "Red did not see.", "answer": "NO"},
+        }
+        res_nested_null = parse_structured_response(
+            json.dumps(nested_disallowed_null), TIER1_KEYS, t1_valid
+        )
+        self.assertFalse(res_nested_null["parse_ok"])
+        self.assertFalse(res_nested_null["answers_ok"])
+        self.assertEqual(res_nested_null["parsed"]["P1_cur"]["answer"], "")
+
+        invalid_t1 = {
+            "P1_cur": {"reason": "In zone Z.", "answer": "Z"},
+            "P2_old": {"reason": "In zone A.", "answer": "A"},
+            "P3_mover": {"reason": "Blue moved it.", "answer": "BLUE"},
+            "P4_saw": {"reason": "Red did not see.", "answer": "NO"},
+        }
+        res_invalid = parse_structured_response(json.dumps(invalid_t1), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_invalid["parse_ok"])
+        self.assertFalse(res_invalid["answers_ok"])
+
+        missing_t1 = {
+            "P1_cur": "B",
+            "P2_old": "A",
+            "P3_mover": "BLUE",
+        }
+        res_missing = parse_structured_response(json.dumps(missing_t1), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_missing["parse_ok"])
+        self.assertFalse(res_missing["answers_ok"])
+
+        empty_ans_t1 = {
+            "P1_cur": {"reason": "Unsure.", "answer": ""},
+            "P2_old": {"reason": "In zone A.", "answer": "A"},
+            "P3_mover": {"reason": "Blue moved it.", "answer": "BLUE"},
+            "P4_saw": {"reason": "Red did not see.", "answer": "NO"},
+        }
+        res_empty_ans = parse_structured_response(json.dumps(empty_ans_t1), TIER1_KEYS, t1_valid)
+        self.assertFalse(res_empty_ans["parse_ok"])
+        self.assertFalse(res_empty_ans["answers_ok"])
+
+        res_empty_raw = parse_structured_response("", TIER1_KEYS, t1_valid)
+        self.assertFalse(res_empty_raw["parse_ok"])
+        self.assertFalse(res_empty_raw["answers_ok"])
+
     def test_zero_comments_and_docstrings_in_prompt_files(self):
         root = Path(__file__).resolve().parent.parent
         files = [

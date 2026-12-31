@@ -412,6 +412,39 @@ def _build_frame_boxes(
     }
 
 
+def _select_target_ref(
+    obj_frames: dict[int, dict],
+    sorted_frames: list[int],
+    t_move: int,
+    t_ask: int,
+    is_move: bool,
+) -> dict[str, Any]:
+    chosen: int | None = None
+    if is_move:
+        pre_move = [f for f in sorted_frames if f < t_move and f in obj_frames]
+        pre_move_vis = [f for f in pre_move if not obj_frames[f].get("occluded", False)]
+        if pre_move_vis:
+            chosen = pre_move_vis[len(pre_move_vis) // 2]
+        elif pre_move:
+            chosen = pre_move[len(pre_move) // 2]
+
+    if chosen is None:
+        up_to_ask = [f for f in sorted_frames if f <= t_ask and f in obj_frames]
+        up_to_ask_vis = [f for f in up_to_ask if not obj_frames[f].get("occluded", False)]
+        if up_to_ask_vis:
+            chosen = up_to_ask_vis[0] if is_move else up_to_ask_vis[len(up_to_ask_vis) // 2]
+        elif up_to_ask:
+            chosen = up_to_ask[0]
+        else:
+            fallback_frames = sorted(f for f in obj_frames.keys() if f <= t_ask)
+            chosen = fallback_frames[0] if fallback_frames else t_ask
+
+    return {
+        "frame": int(chosen),
+        "bbox": [int(v) for v in obj_frames[chosen]["bbox"]],
+    }
+
+
 def _make_pair_items(
     video_id: str,
     split: str,
@@ -444,6 +477,13 @@ def _make_pair_items(
     )
     cur_zone = str(zone_roles["cur"])
     old_zone = zone_roles["old"]
+    target_ref = _select_target_ref(
+        obj_frames=obj_frames,
+        sorted_frames=sorted_frames,
+        t_move=t_move,
+        t_ask=t_ask,
+        is_move=is_move,
+    )
 
     items: list[dict] = []
     for person_p, person_q in (("P1", "P2"), ("P2", "P1")):
@@ -475,6 +515,10 @@ def _make_pair_items(
                 "frame_size": [frame_width, frame_height],
                 "zones": zones,
                 "zone_roles": zone_roles,
+                "target_ref": {
+                    "frame": target_ref["frame"],
+                    "bbox": list(target_ref["bbox"]),
+                },
                 "boxes_at_ask": {
                     "P": _nearest_bbox(p_frames, t_ask),
                     "Q": _nearest_bbox(q_frames, t_ask),

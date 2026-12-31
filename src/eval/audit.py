@@ -66,15 +66,19 @@ def render_summary_markdown(results_by_tag: dict[str, dict]) -> str:
         lines.append("### Perception & Parse Rates")
         lines.append("")
         lines.append(
-            "| Run | Items | Videos | Parse T1 | Parse T2 | P1_cur | P2_old | P3_mover | P4_saw | Maj P4 |"
+            "| Run | Items | Videos | Ans T1 | Ans T2 | Parse T1 | Parse T2 | P1_cur | P2_old | P3_mover | P4_saw | Maj P4 |"
         )
-        lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+        lines.append(
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+        )
         for tag in tags:
             split_res = results_by_tag[tag].get(split_name, {})
             perc = split_res.get("perception", {})
             base = split_res.get("baselines", {})
             lines.append(
                 f"| {tag} | {split_res.get('n_items', 0)} | {split_res.get('n_videos', 0)} "
+                f"| {_fmt_pct(split_res.get('answer_parse_rate_tier1', 0.0))} "
+                f"| {_fmt_pct(split_res.get('answer_parse_rate_tier2', 0.0))} "
                 f"| {_fmt_pct(split_res.get('parse_rate_tier1', 0.0))} "
                 f"| {_fmt_pct(split_res.get('parse_rate_tier2', 0.0))} "
                 f"| {_fmt_pct(perc.get('P1_cur', 0.0))} "

@@ -3,6 +3,8 @@ import random
 from collections import Counter
 from typing import Sequence
 
+from src.prompts.tier2_five_minds import TIER2_ALL_KEYS, valid_answers_for_item
+
 DYNAMIC_STR_TO_INT: dict[str, int] = {
     "occur": 0,
     "disappear": 1,
@@ -33,6 +35,27 @@ def _extract_answer(pred_tier: dict | None, key: str) -> str:
     if isinstance(entry, str):
         return _norm_answer(entry)
     return ""
+
+
+def _row_answers_ok(
+    pred_tier: dict | None,
+    required_keys: Sequence[str],
+    valid_answers: dict[str, set[str]] | None = None,
+) -> bool:
+    if not isinstance(pred_tier, dict):
+        return False
+    explicit = pred_tier.get("answers_ok")
+    if isinstance(explicit, bool):
+        return explicit
+    for k in required_keys:
+        ans = _extract_answer(pred_tier, k)
+        if not ans:
+            return False
+        if valid_answers is not None and k in valid_answers:
+            allowed = {v.lower() for v in valid_answers[k]}
+            if ans not in allowed:
+                return False
+    return True
 
 
 def _extract_dynamic_int(pred_tier: dict | None, key: str) -> int:
@@ -165,6 +188,8 @@ def evaluate_split(
     n_videos = len({str(it.get("video_id", "")) for it in items}) if items else 0
     t1_parse_hits = 0
     t2_parse_hits = 0
+    t1_answer_hits = 0
+    t2_answer_hits = 0
 
     perc_hits: dict[str, list[float]] = {k: [] for k in PERCEPTION_KEYS}
     tb_scores: list[float] = []
@@ -201,6 +226,14 @@ def evaluate_split(
             t1_parse_hits += 1
         if isinstance(t2, dict) and bool(t2.get("parse_ok")):
             t2_parse_hits += 1
+        if item.get("zones"):
+            t1_valid, t2_valid = valid_answers_for_item(item)
+        else:
+            t1_valid, t2_valid = None, None
+        if _row_answers_ok(t1, PERCEPTION_KEYS, t1_valid):
+            t1_answer_hits += 1
+        if _row_answers_ok(t2, TIER2_ALL_KEYS, t2_valid):
+            t2_answer_hits += 1
 
         gt_perc = item.get("gt_perception", {})
         item_perc_ok: dict[str, bool] = {}
@@ -286,6 +319,8 @@ def evaluate_split(
         "n_videos": n_videos,
         "parse_rate_tier1": t1_parse_hits / n_items if n_items > 0 else 0.0,
         "parse_rate_tier2": t2_parse_hits / n_items if n_items > 0 else 0.0,
+        "answer_parse_rate_tier1": t1_answer_hits / n_items if n_items > 0 else 0.0,
+        "answer_parse_rate_tier2": t2_answer_hits / n_items if n_items > 0 else 0.0,
         "perception": {k: _safe_mean(perc_hits[k]) for k in PERCEPTION_KEYS},
         "belief": {
             "TB_acc": _safe_mean(tb_scores),

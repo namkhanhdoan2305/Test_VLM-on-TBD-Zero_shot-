@@ -127,9 +127,13 @@ def _extract_field_from_slice(body: str) -> dict[str, Any]:
                 reason = candidate
 
     if answer == "" and not reason:
-        bare = body.strip(" \t\r\n\"'{},.")
-        if bare and len(bare.split()) == 1:
-            answer = bare
+        unquoted = body.strip(" \t\r\n{},.")
+        if unquoted.lower() == "null":
+            answer = None
+        else:
+            bare = body.strip(" \t\r\n\"'{},.")
+            if bare and len(bare.split()) == 1:
+                answer = bare
 
     return {"reason": reason, "answer": answer}
 
@@ -173,12 +177,18 @@ def parse_structured_response(
 
     parsed: dict[str, dict[str, str]] = {}
     errors: list[str] = []
+    answers_ok = True
 
     for key in required_keys:
         if key not in raw_dict:
             errors.append(f"Missing required key: {key}")
+            answers_ok = False
             continue
 
+        allows_null = (
+            (valid_answers is not None and key in valid_answers and "null" in valid_answers[key])
+            or key in FIVE_MIND_KEY_SET
+        )
         entry = raw_dict[key]
         if isinstance(entry, dict):
             raw_reason = entry.get("reason")
@@ -188,16 +198,15 @@ def parse_structured_response(
                 reason = str(raw_reason).strip()
 
             if "answer" in entry and entry.get("answer") is None:
-                allows_null = (
-                    (valid_answers is not None and key in valid_answers and "null" in valid_answers[key])
-                    or key in FIVE_MIND_KEY_SET
-                )
                 answer = "null" if allows_null else ""
             else:
                 answer = _normalize_answer(entry.get("answer"))
         else:
             reason = ""
-            answer = _normalize_answer(entry)
+            if entry is None:
+                answer = "null" if allows_null else ""
+            else:
+                answer = _normalize_answer(entry)
 
         parsed[key] = {"reason": reason, "answer": answer}
 
@@ -205,12 +214,15 @@ def parse_structured_response(
             errors.append(f"Missing or empty reason for key: {key}")
         if not answer:
             errors.append(f"Missing or empty answer for key: {key}")
+            answers_ok = False
         elif valid_answers is not None and key in valid_answers and answer not in valid_answers[key]:
             allowed = sorted(valid_answers[key])
             errors.append(f"Invalid answer {answer!r} for key {key!r}; expected one of {allowed}")
+            answers_ok = False
 
     return {
         "parsed": parsed,
         "parse_ok": len(errors) == 0,
+        "answers_ok": answers_ok,
         "errors": errors,
     }

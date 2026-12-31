@@ -67,6 +67,12 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_model_config("unknown_model", "configs/models.json")
 
+    def test_model_config_token_limits(self):
+        for model_key in ("2b", "4b", "8b"):
+            cfg = load_model_config(model_key, "configs/models.json")
+            self.assertEqual(cfg["max_new_tokens_tier1"], 448)
+            self.assertEqual(cfg["max_new_tokens_tier2"], 896)
+
     def test_resolve_split_dev_precedence(self):
         cfg = load_dataset_config("configs/datasets.json")
         for clip in ["test1", "test6", "test7"]:

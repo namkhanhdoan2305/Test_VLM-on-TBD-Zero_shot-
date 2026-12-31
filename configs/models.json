@@ -5,8 +5,8 @@
     "attn_implementation": "sdpa",
     "load_in_4bit": false,
     "device_map": "auto",
-    "max_new_tokens_tier1": 320,
-    "max_new_tokens_tier2": 512,
+    "max_new_tokens_tier1": 448,
+    "max_new_tokens_tier2": 896,
     "image_patch_size": 16
   },
   "4b": {
@@ -15,8 +15,8 @@
     "attn_implementation": "sdpa",
     "load_in_4bit": false,
     "device_map": "auto",
-    "max_new_tokens_tier1": 320,
-    "max_new_tokens_tier2": 512,
+    "max_new_tokens_tier1": 448,
+    "max_new_tokens_tier2": 896,
     "image_patch_size": 16
   },
   "8b": {
@@ -28,8 +28,8 @@
     "bnb_4bit_quant_type": "nf4",
     "bnb_4bit_use_double_quant": true,
     "device_map": "auto",
-    "max_new_tokens_tier1": 320,
-    "max_new_tokens_tier2": 512,
+    "max_new_tokens_tier1": 448,
+    "max_new_tokens_tier2": 896,
     "image_patch_size": 16
   }
 }

@@ -40,7 +40,10 @@ def _format_tier1_observations(tier1_parsed: dict) -> list[str]:
         answer = "" if raw_answer is None else str(raw_answer).strip()
         reason = "" if raw_reason is None else str(raw_reason).strip()
         if answer or reason:
-            lines.append(f"- {key}: answer={answer} | reason={reason}")
+            if reason:
+                lines.append(f"- {key}: answer={answer} | reason={reason}")
+            else:
+                lines.append(f"- {key}: answer={answer}")
             added = True
     if not added:
         return []
@@ -48,7 +51,12 @@ def _format_tier1_observations(tier1_parsed: dict) -> list[str]:
     return lines
 
 
-def build_tier2_prompt(item: dict, mode: str = "chained", tier1_parsed: dict | None = None) -> str:
+def build_tier2_prompt(
+    item: dict,
+    mode: str = "chained",
+    tier1_parsed: dict | None = None,
+    has_target_crop: bool = False,
+) -> str:
     if mode not in ("chained", "direct"):
         raise ValueError(f"mode must be 'chained' or 'direct', got {mode!r}")
 
@@ -68,8 +76,12 @@ def build_tier2_prompt(item: dict, mode: str = "chained", tier1_parsed: dict | N
         f"- BLUE bounding box: Person Q ({person_q}, Agent 2)",
         f"- Dashed YELLOW bounding boxes: Labeled zones ({zones_str})",
         f"- Target object: {obj}",
-        "",
     ]
+    if has_target_crop:
+        lines.append(
+            f"- FIRST image: Close-up reference crop of the target object ({obj}) to track across the following chronological video frames."
+        )
+    lines.append("")
 
     if mode == "chained" and isinstance(tier1_parsed, dict) and tier1_parsed:
         lines.extend(_format_tier1_observations(tier1_parsed))
@@ -99,6 +111,20 @@ def build_tier2_prompt(item: dict, mode: str = "chained", tier1_parsed: dict | N
             "- Return ONLY a single valid JSON object with no surrounding text or markdown.",
             f"- Every required key ({', '.join(TIER2_ALL_KEYS)}) MUST map to an object with exactly two fields:",
             '  {"reason": "<1-2 concise sentences>", "answer": "<exact valid choice>"}',
+            '- Do NOT return flat string values like {"B1_P_zone": "A"} or {"m1": "null"}; every key MUST map to a nested {"reason", "answer"} object.',
+            "",
+            "Required JSON Output Format Example (replace placeholders with your reasoning and chosen labels):",
+            "{",
+            '  "B1_P_zone": {"reason": "short reasoning", "answer": "<zone_or_NEVER_SEEN>"},',
+            '  "B2_Q_zone": {"reason": "short reasoning", "answer": "<zone_or_NEVER_SEEN>"},',
+            '  "B3_reality_match": {"reason": "short reasoning", "answer": "<YES|NO>"},',
+            '  "B4_search_zone": {"reason": "short reasoning", "answer": "<zone_or_NEVER_SEEN>"},',
+            '  "m1": {"reason": "short reasoning", "answer": "<occur|disappear|update|null>"},',
+            '  "m2": {"reason": "short reasoning", "answer": "<occur|disappear|update|null>"},',
+            '  "m12": {"reason": "short reasoning", "answer": "<occur|disappear|update|null>"},',
+            '  "m21": {"reason": "short reasoning", "answer": "<occur|disappear|update|null>"},',
+            '  "mc": {"reason": "short reasoning", "answer": "<occur|disappear|update|null>"}',
+            "}",
         ]
     )
 

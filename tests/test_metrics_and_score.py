@@ -42,7 +42,7 @@ def _make_item(
         "gt_perception": {
             "P1_cur": cur_zone,
             "P2_old": old_zone,
-            "P3_mover": "P2",
+            "P3_mover": "BLUE",
             "P4_saw": p4_saw,
         },
         "gt_belief": {
@@ -177,12 +177,12 @@ class TestMetricsAndScore(unittest.TestCase):
         it_tr3 = _make_item("tr_3", "v3", "train", "FB", "p_tr_single", "A", "B", "no", m_gt)
         items = [it_dev, it_t1, it_t2, it_tr1, it_tr2, it_tr3]
         preds: list[dict] = []
-        preds.extend(_make_pred_pair(it_dev, "C", "C", "P1", "no", "C", "C", "no", "C", m_str_bad))
-        preds.extend(_make_pred_pair(it_t1, "A", "B", "P2", "yes", "A", "A", "yes", "A", m_str_ok))
-        preds.extend(_make_pred_pair(it_t2, "A", "B", "P2", "yes", "A", "A", "no", "A", m_str_bad))
-        preds.extend(_make_pred_pair(it_tr1, "A", "B", "P2", "yes", "A", "A", "yes", "A", m_str_ok))
-        preds.extend(_make_pred_pair(it_tr2, "A", "B", "P2", "no", "B", "A", "no", "B", m_str_ok))
-        preds.extend(_make_pred_pair(it_tr3, "A", "B", "P2", "no", "C", "A", "no", "C", m_str_ok))
+        preds.extend(_make_pred_pair(it_dev, "C", "C", "RED", "no", "C", "C", "no", "C", m_str_bad))
+        preds.extend(_make_pred_pair(it_t1, "A", "B", "BLUE", "yes", "A", "A", "yes", "A", m_str_ok))
+        preds.extend(_make_pred_pair(it_t2, "A", "B", "BLUE", "yes", "A", "A", "no", "A", m_str_bad))
+        preds.extend(_make_pred_pair(it_tr1, "A", "B", "BLUE", "yes", "A", "A", "yes", "A", m_str_ok))
+        preds.extend(_make_pred_pair(it_tr2, "A", "B", "BLUE", "no", "B", "A", "no", "B", m_str_ok))
+        preds.extend(_make_pred_pair(it_tr3, "A", "B", "BLUE", "no", "C", "A", "no", "C", m_str_ok))
         return items, preds
 
     def test_evaluate_predictions_three_splits_and_dev_exclusion(self) -> None:
@@ -194,6 +194,8 @@ class TestMetricsAndScore(unittest.TestCase):
         self.assertEqual(full["n_videos"], 3)
         self.assertAlmostEqual(full["parse_rate_tier1"], 1.0, places=6)
         self.assertAlmostEqual(full["parse_rate_tier2"], 1.0, places=6)
+        self.assertAlmostEqual(full["answer_parse_rate_tier1"], 1.0, places=6)
+        self.assertAlmostEqual(full["answer_parse_rate_tier2"], 1.0, places=6)
         self.assertAlmostEqual(full["perception"]["P1_cur"], 1.0, places=6)
         self.assertAlmostEqual(full["perception"]["P4_saw"], 0.8, places=6)
         self.assertAlmostEqual(full["belief"]["TB_acc"], 1.0, places=6)
@@ -240,7 +242,7 @@ class TestMetricsAndScore(unittest.TestCase):
                 items[1],
                 "A",
                 "B",
-                "P2",
+                "BLUE",
                 "yes",
                 "A",
                 "A",
@@ -301,6 +303,111 @@ class TestMetricsAndScore(unittest.TestCase):
             self.assertIn("qwen3vl_2b", proc.stdout)
             self.assertTrue((out_dir / "summary_tables.md").is_file())
             self.assertTrue((out_dir / "error_cases_preds_qwen3vl_2b.csv").is_file())
+
+    def test_answer_parse_rates_flat_legacy_and_markdown_columns(self) -> None:
+        m_gt = {"m1": 0, "m2": 1, "m12": 2, "m21": 3, "mc": 2}
+        m_str_ok = {"m1": "occur", "m2": "disappear", "m12": "update", "m21": "null", "mc": "update"}
+        it1 = _make_item("test_1", "v1", "test", "TB", "p1", "A", "B", "yes", m_gt)
+        it2 = _make_item("test_2", "v1", "test", "FB", "p1", "A", "B", "no", m_gt)
+        it3 = _make_item("tr_1", "v2", "train", "TB", "p2", "A", "B", "yes", m_gt)
+        it4 = _make_item("tr_2", "v2", "train", "FB", "p2", "A", "B", "no", m_gt)
+        items = [it1, it2, it3, it4]
+
+        p1_t1, p1_t2 = _make_pred_pair(it1, "A", "B", "BLUE", "yes", "A", "A", "yes", "A", m_str_ok)
+        p1_t1["answers_ok"] = True
+        p1_t2["answers_ok"] = True
+
+        p2_t1, p2_t2 = _make_pred_pair(it2, "A", "B", "BLUE", "no", "B", "A", "no", "B", m_str_ok)
+        p2_t1["parse_ok"] = False
+        p2_t1["answers_ok"] = True
+        p2_t2["parse_ok"] = False
+        p2_t2["answers_ok"] = False
+
+        p3_t1, p3_t2 = _make_pred_pair(it3, "A", "B", "BLUE", "yes", "A", "A", "yes", "A", m_str_ok)
+        p3_t1["parse_ok"] = False
+        p3_t1["parsed"] = {
+            "P1_cur": {"reason": "", "answer": "A"},
+            "P2_old": {"reason": "", "answer": "B"},
+            "P3_mover": {"reason": "", "answer": "BLUE"},
+            "P4_saw": {"reason": "", "answer": "yes"},
+        }
+        p3_t2["parse_ok"] = False
+        p3_t2["parsed"] = {
+            "B1_P_zone": "A",
+            "B2_Q_zone": "A",
+            "B3_reality_match": "yes",
+            "B4_search_zone": "A",
+            "m1": "occur",
+            "m2": "disappear",
+            "m12": "update",
+            "m21": "null",
+            "mc": "update",
+        }
+
+        p4_t1, p4_t2 = _make_pred_pair(it4, "A", "B", "BLUE", "no", "B", "A", "no", "B", m_str_ok)
+        p4_t1["parse_ok"] = False
+        p4_t1["parsed"] = {
+            "P1_cur": {"reason": "", "answer": "A"},
+            "P2_old": {"reason": "", "answer": ""},
+            "P3_mover": {"reason": "", "answer": "BLUE"},
+            "P4_saw": {"reason": "", "answer": "no"},
+        }
+        p4_t2["parse_ok"] = False
+        p4_t2["parsed"] = {
+            "B1_P_zone": {"reason": "", "answer": "B"},
+        }
+
+        preds = [p1_t1, p1_t2, p2_t1, p2_t2, p3_t1, p3_t2, p4_t1, p4_t2]
+        res = evaluate_predictions(items, preds, exclude_dev=True, n_boot=50, seed=42)
+        full = res["full"]
+        self.assertAlmostEqual(full["parse_rate_tier1"], 0.25, places=6)
+        self.assertAlmostEqual(full["parse_rate_tier2"], 0.25, places=6)
+        self.assertAlmostEqual(full["answer_parse_rate_tier1"], 0.75, places=6)
+        self.assertAlmostEqual(full["answer_parse_rate_tier2"], 0.50, places=6)
+
+        empty_res = evaluate_predictions([], [], exclude_dev=True, n_boot=20, seed=42)
+        self.assertEqual(empty_res["full"]["answer_parse_rate_tier1"], 0.0)
+        self.assertEqual(empty_res["full"]["answer_parse_rate_tier2"], 0.0)
+
+        md = render_summary_markdown({"run_flat": res})
+        self.assertIn(
+            "| Run | Items | Videos | Ans T1 | Ans T2 | Parse T1 | Parse T2 | P1_cur | P2_old | P3_mover | P4_saw | Maj P4 |",
+            md,
+        )
+        self.assertIn("| run_flat | 4 | 2 | 75.0% | 50.0% | 25.0% | 25.0% |", md)
+
+    def test_legacy_rows_with_invalid_answers_are_rejected(self) -> None:
+        m_gt = {"m1": 0, "m2": 1, "m12": 2, "m21": 3, "mc": 2}
+        m_str_ok = {"m1": "occur", "m2": "disappear", "m12": "update", "m21": "null", "mc": "update"}
+        it1 = _make_item("test_1", "v1", "test", "TB", "p1", "A", "B", "yes", m_gt)
+        it2 = _make_item("test_2", "v1", "test", "FB", "p1", "A", "B", "no", m_gt)
+        it3 = _make_item("tr_1", "v2", "train", "TB", "p2", "A", "B", "yes", m_gt)
+        del it3["zones"]
+
+        p1_t1, p1_t2 = _make_pred_pair(it1, "Z", "B", "BLUE", "yes", "A", "A", "yes", "A", m_str_ok)
+        p1_t1["parse_ok"] = False
+        p1_t2["parse_ok"] = False
+        p1_t2["parsed"]["m1"]["answer"] = "bogus_dynamic"
+
+        p2_t1, p2_t2 = _make_pred_pair(it2, "A", "B", "P2", "no", "Z", "A", "no", "B", m_str_ok)
+        p2_t1["parse_ok"] = False
+        p2_t2["parse_ok"] = False
+
+        p3_t1, p3_t2 = _make_pred_pair(it3, "Z", "B", "P2", "yes", "Z", "A", "yes", "A", m_str_ok)
+        p3_t1["parse_ok"] = False
+        p3_t2["parse_ok"] = False
+
+        res = evaluate_predictions(
+            [it1, it2, it3],
+            [p1_t1, p1_t2, p2_t1, p2_t2, p3_t1, p3_t2],
+            exclude_dev=True,
+            n_boot=20,
+            seed=42,
+        )
+        self.assertAlmostEqual(res["test_26"]["answer_parse_rate_tier1"], 0.0, places=6)
+        self.assertAlmostEqual(res["test_26"]["answer_parse_rate_tier2"], 0.0, places=6)
+        self.assertAlmostEqual(res["train_62"]["answer_parse_rate_tier1"], 1.0, places=6)
+        self.assertAlmostEqual(res["train_62"]["answer_parse_rate_tier2"], 1.0, places=6)
 
 
 if __name__ == "__main__":
